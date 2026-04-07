@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"02_yo_good/02_tgbot_interfaces/internal/app"
+
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )
 
