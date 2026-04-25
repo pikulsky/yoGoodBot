@@ -38,7 +38,13 @@ func main() {
 	}
 
 	// 2. Инициализация слоя обработчиков (бизнес-логика)
-	orderRepo := order.NewInMemoryOrderRepository()
+	// Инициализация БД
+	db, err := infrastructure.NewDatabase()
+	if err != nil {
+		log.Fatalf("Ошибка подключения к БД: %v", err)
+	}
+
+	orderRepo := order.NewPostgresOrderRepository(db)
 	orderHandler := handlers.NewOrderHandler(orderRepo)
 
 	// 3. Сборка ядра приложения
