@@ -2,8 +2,8 @@ package handlers
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
-	"time"
 
 	"02_yo_good/02_tgbot_interfaces/internal/app"
 	"02_yo_good/02_tgbot_interfaces/internal/models"
@@ -31,12 +31,20 @@ func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
 		return sender.SendMessage(response)
 	}
 
+	phone := strconv.FormatInt(msg.ChatID, 10)
+
+	// Telegram contact должен быть в формате @username
+	telegramContact := formatTelegramContact(msg.Username)
+
 	// Создаем заказ
 	newOrder := &models.Order{
-		ChatID:    msg.ChatID,
-		Text:      orderText,
-		Status:    "pending",
-		CreatedAt: time.Now(),
+		CustomerName:    fmt.Sprintf("Telegram_%d", msg.ChatID),
+		TelegramContact: telegramContact,
+		Phone:           stringPtr(phone),
+		Comments:        stringPtr(orderText),
+		IsClosed:        false,
+		IsPaid:          false,
+		Status:          "pending",
 	}
 
 	// Сохраняем в репозиторий
@@ -52,15 +60,24 @@ func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
 	// Отправляем подтверждение
 	response := app.Message{
 		ChatID: msg.ChatID,
-		Text:   fmt.Sprintf("Заказ принят! ID: %d\nТекст: %s\nСтатус: %s", newOrder.ID, newOrder.Text, newOrder.Status),
+		Text:   fmt.Sprintf("Заказ принят! ID: %d\nТекст: %s\nСтатус: %s", newOrder.OrderID, orderText, newOrder.Status),
 	}
 	return sender.SendMessage(response)
 }
 
-// // Допустим, у нас появился интерфейс для базы данных
-// type UserRepository interface {
-// 	SaveUser(chatID int64) error
-// }
+func stringPtr(value string) *string {
+	return &value
+}
+
+func formatTelegramContact(username string) *string {
+	if username == "" {
+		return nil
+	}
+	if strings.HasPrefix(username, "@") {
+		return stringPtr(username)
+	}
+	return stringPtr("@" + username)
+}
 
 // // Теперь обработчик хранит внутри себя зависимости
 // type EchoHandler struct {

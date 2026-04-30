@@ -39,8 +39,9 @@ func (r *Receiver) Receive() (<-chan app.Message, error) {
 			}
 
 			updates <- app.Message{
-				ChatID: update.Message.Chat.ID,
-				Text:   update.Message.Text,
+				ChatID:   update.Message.Chat.ID,
+				Text:     update.Message.Text,
+				Username: update.Message.From.UserName,
 			}
 		}
 	}()

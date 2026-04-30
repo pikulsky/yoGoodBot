@@ -2,8 +2,9 @@ package app
 
 // Message представляет базовую структуру сообщения
 type Message struct {
-	ChatID int64
-	Text   string
+	ChatID   int64
+	Text     string
+	Username string
 }
 
 // Sender — интерфейс для отправки сообщений.
