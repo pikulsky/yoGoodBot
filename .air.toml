@@ -1,0 +1,21 @@
+root = "."
+tmp_dir = "build/air"
+
+[build]
+  # Команда для сборки
+  cmd = "go build -o ./build/air/bot ./cmd/bot/main.go"
+  # Исполняемый файл
+  bin = "./build/air/bot"
+  # Задержка перед пересборкой после изменения файла (в мс)
+  delay = 1000
+  # Директории, которые не нужно отслеживать
+  exclude_dir = ["build", "database", "tmp", "vendor", ".git"]
+  exclude_regex = ["_test.go$"]
+  # Расширения файлов, при изменении которых нужен рестарт
+  include_ext = ["go", "env"]
+
+[color]
+  main = "magenta"
+  watcher = "cyan"
+  build = "yellow"
+  runner = "green"

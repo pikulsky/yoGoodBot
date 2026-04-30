@@ -2,7 +2,7 @@ APP_NAME = bot
 MAIN_GO = cmd/${APP_NAME}/main.go
 BINARY_NAME = build/binary/${APP_NAME}
 
-.PHONY:	run build lint format test cover db-up db-down db-logs db-reset
+.PHONY:	run build lint format test cover db-up db-down db-logs db-reset dev
 
 run: build
 	${GO} version
@@ -24,3 +24,8 @@ db-logs:
 db-reset:
 	docker-compose down --volumes
 	make db-up
+
+# Запуск с hot-reload (использует github.com/air-verse/air)
+dev:
+	@test -f $$(go env GOPATH)/bin/air || (echo "Установка air..." && go install github.com/air-verse/air@latest)
+	$$(go env GOPATH)/bin/air

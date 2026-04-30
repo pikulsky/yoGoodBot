@@ -19,5 +19,9 @@ func (r *PostgresProductRepository) FindByName(name string) (*models.Product, er
 	var product models.Product
 	// Используем LOWER для регистронезависимого поиска
 	err := r.db.Where("LOWER(name) = LOWER(?)", name).First(&product).Error
+	if err != nil {
+		// Если точного совпадения нет, ищем частичное вхождение (полезно для сокращений)
+		err = r.db.Where("LOWER(name) LIKE LOWER(?)", "%"+name+"%").First(&product).Error
+	}
 	return &product, err
 }

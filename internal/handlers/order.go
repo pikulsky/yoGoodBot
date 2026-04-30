@@ -56,7 +56,7 @@ func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
 
 	parsedComment := orderText
 	if len(parsedStrings) > 0 {
-		parsedComment = strings.Join(parsedStrings, "; ")
+		parsedComment = fmt.Sprintf("%s\n\n(Оригинал: %s)", strings.Join(parsedStrings, "; "), orderText)
 	}
 
 	// Telegram contact должен быть в формате @username
@@ -246,13 +246,17 @@ func collectProduct(tokens []string, start int) string {
 	parts := make([]string, 0, 5)
 	for i := start; i < len(tokens); i++ {
 		t := strings.TrimSpace(tokens[i])
-		if t == "" || isFiller(t) || isUnit(t) {
+		t = strings.TrimSuffix(t, ".")
+		if t == "" || isGreeting(t) || isFiller(t) || isUnit(t) {
 			break
 		}
 		if _, ok := parseQuantity(t); ok {
 			break
 		}
 		parts = append(parts, t)
+		if len(parts) >= 4 {
+			break
+		}
 	}
 	return cleanProductName(strings.Join(parts, " "))
 }
@@ -261,13 +265,19 @@ func collectProductBackward(tokens []string, start int) string {
 	parts := make([]string, 0, 5)
 	for i := start; i >= 0; i-- {
 		t := strings.TrimSpace(tokens[i])
-		if t == "" || isUnit(t) {
-			continue
+		t = strings.TrimSuffix(t, ".")
+		if t == "" || isUnit(t) || isGreeting(t) {
+			break
 		}
 		if _, ok := parseQuantity(t); ok {
 			continue
 		}
 		if isFiller(t) {
+			// Если мы уже нашли часть названия продукта, то слово-связка (например, "и")
+			// означает, что мы перешли к другому товару, нужно остановиться.
+			if len(parts) > 0 {
+				break
+			}
 			continue
 		}
 		parts = append([]string{t}, parts...)
@@ -296,7 +306,10 @@ func normalizeProductName(value string) string {
 		return "рассыпчатого творога"
 	}
 	if strings.Contains(value, "творог") {
-		return "творог" + strings.TrimPrefix(value, "творог")
+		return "творог"
+	}
+	if strings.Contains(value, "сыр") && !strings.Contains(value, "сырник") {
+		return "сыр дилижанский"
 	}
 	if strings.Contains(value, "ряжен") {
 		return "ряженка"
@@ -333,7 +346,17 @@ func normalizeUnit(unit string) string {
 
 func isFiller(token string) bool {
 	switch strings.TrimSpace(token) {
-	case "и", "с", "в", "на", "по", "для", "нам", "мне", "плиз", "пожалуйста", "можно", "как", "обычно", "тоже", "также":
+	case "и", "с", "в", "на", "по", "для", "нам", "мне", "плиз", "пожалуйста", "можно", "как", "обычно", "тоже", "также", "а":
+		return true
+	default:
+		return false
+	}
+}
+
+func isGreeting(token string) bool {
+	t := strings.TrimSuffix(strings.TrimSpace(token), ".")
+	switch t {
+	case "привет", "здравствуйте", "добрый", "день", "вечер", "утро", "женя", "евгения", "здрасти", "приветик":
 		return true
 	default:
 		return false
