@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -9,6 +10,8 @@ import (
 	"02_yo_good/02_tgbot_interfaces/internal/models"
 	"02_yo_good/02_tgbot_interfaces/internal/repositories/client/order"
 )
+
+var decimalComma = regexp.MustCompile(`(\d),(\d)`)
 
 // OrderHandler реализует интерфейс app.Handler для обработки заказов
 type OrderHandler struct {
@@ -21,7 +24,6 @@ func NewOrderHandler(repo order.OrderRepository) *OrderHandler {
 
 // HandleMessage парсит сообщение как заказ и сохраняет его в БД
 func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
-	// Парсим сообщение
 	orderText := strings.TrimSpace(msg.Text)
 	if orderText == "" {
 		response := app.Message{
@@ -32,6 +34,11 @@ func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
 	}
 
 	phone := strconv.FormatInt(msg.ChatID, 10)
+	parsedItems := parseOrderItems(orderText)
+	parsedComment := orderText
+	if len(parsedItems) > 0 {
+		parsedComment = strings.Join(parsedItems, "; ")
+	}
 
 	// Telegram contact должен быть в формате @username
 	telegramContact := formatTelegramContact(msg.Username)
@@ -41,7 +48,7 @@ func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
 		CustomerName:    fmt.Sprintf("Telegram_%d", msg.ChatID),
 		TelegramContact: telegramContact,
 		Phone:           stringPtr(phone),
-		Comments:        stringPtr(orderText),
+		Comments:        stringPtr(parsedComment),
 		IsClosed:        false,
 		IsPaid:          false,
 		Status:          "pending",
@@ -58,9 +65,16 @@ func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
 	}
 
 	// Отправляем подтверждение
+	responseText := fmt.Sprintf("Заказ принят! ID: %d\nСтатус: %s", newOrder.OrderID, newOrder.Status)
+	if len(parsedItems) > 0 {
+		responseText += fmt.Sprintf("\nРаспарсовано: %s", strings.Join(parsedItems, "; "))
+	} else {
+		responseText += "\nНе удалось распарсить товары, сохранён оригинальный текст заказа."
+	}
+
 	response := app.Message{
 		ChatID: msg.ChatID,
-		Text:   fmt.Sprintf("Заказ принят! ID: %d\nТекст: %s\nСтатус: %s", newOrder.OrderID, orderText, newOrder.Status),
+		Text:   responseText,
 	}
 	return sender.SendMessage(response)
 }
@@ -77,6 +91,210 @@ func formatTelegramContact(username string) *string {
 		return stringPtr(username)
 	}
 	return stringPtr("@" + username)
+}
+
+func parseOrderItems(text string) []string {
+	normalized := strings.ToLower(text)
+	normalized = decimalComma.ReplaceAllString(normalized, "$1.$2")
+	for _, r := range []string{"\r", "\n", ";", "?", "!", "—", "(", ")", "❤️", "😊", "👋🏼"} {
+		normalized = strings.ReplaceAll(normalized, r, " ")
+	}
+	normalized = strings.ReplaceAll(normalized, ",", " ")
+	tokens := strings.Fields(normalized)
+	if len(tokens) == 0 {
+		return nil
+	}
+
+	total := map[string]float64{}
+	order := make([]string, 0, len(tokens))
+
+	for i := 0; i < len(tokens); i++ {
+		if qty, ok := parseQuantity(tokens[i]); ok {
+			unit := "г"
+			if i+1 < len(tokens) && isUnit(tokens[i+1]) {
+				unit = normalizeUnit(tokens[i+1])
+				i++
+			}
+			amount := qty
+			if unit == "кг" {
+				amount *= 1000
+			}
+
+			product := collectProduct(tokens, i+1)
+			if product == "" {
+				product = collectProductBackward(tokens, i-1)
+			}
+			product = normalizeProductName(product)
+			if product == "" {
+				continue
+			}
+			if _, exists := total[product]; !exists {
+				order = append(order, product)
+			}
+			total[product] += amount
+			continue
+		}
+
+		if isUnit(tokens[i]) && i+1 < len(tokens) {
+			unit := normalizeUnit(tokens[i])
+			if qty, ok := parseQuantity(tokens[i+1]); ok {
+				amount := qty
+				if unit == "кг" {
+					amount *= 1000
+				}
+				product := collectProductBackward(tokens, i-1)
+				if product == "" {
+					product = collectProduct(tokens, i+2)
+				}
+				product = normalizeProductName(product)
+				if product == "" {
+					i++
+					continue
+				}
+				if _, exists := total[product]; !exists {
+					order = append(order, product)
+				}
+				total[product] += amount
+				i++
+			}
+		}
+	}
+
+	result := make([]string, 0, len(order))
+	for _, product := range order {
+		amount := total[product]
+		if amount == float64(int64(amount)) {
+			result = append(result, fmt.Sprintf("%d грамм %s", int(amount), product))
+		} else {
+			result = append(result, fmt.Sprintf("%.0f грамм %s", amount, product))
+		}
+	}
+	return result
+}
+
+func parseQuantity(token string) (float64, bool) {
+	token = strings.TrimSpace(strings.ReplaceAll(token, ",", "."))
+	if token == "" {
+		return 0, false
+	}
+	if strings.Count(token, ".") > 1 {
+		return 0, false
+	}
+	if strings.HasPrefix(token, ".") || strings.HasSuffix(token, ".") {
+		return 0, false
+	}
+	value, err := strconv.ParseFloat(token, 64)
+	if err != nil {
+		return 0, false
+	}
+	return value, true
+}
+
+func collectProduct(tokens []string, start int) string {
+	parts := make([]string, 0, 5)
+	for i := start; i < len(tokens); i++ {
+		t := strings.TrimSpace(tokens[i])
+		if t == "" || isFiller(t) || isUnit(t) {
+			break
+		}
+		if _, ok := parseQuantity(t); ok {
+			break
+		}
+		parts = append(parts, t)
+	}
+	return cleanProductName(strings.Join(parts, " "))
+}
+
+func collectProductBackward(tokens []string, start int) string {
+	parts := make([]string, 0, 5)
+	for i := start; i >= 0; i-- {
+		t := strings.TrimSpace(tokens[i])
+		if t == "" || isUnit(t) {
+			continue
+		}
+		if _, ok := parseQuantity(t); ok {
+			continue
+		}
+		if isFiller(t) {
+			continue
+		}
+		parts = append([]string{t}, parts...)
+		if len(parts) >= 4 {
+			break
+		}
+	}
+	return cleanProductName(strings.Join(parts, " "))
+}
+
+func normalizeProductName(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	value = strings.Trim(value, "- ")
+	for _, prefix := range []string{"нам", "мне", "по", "пожалуйста", "плиз", "можно", "как", "обычно", "большую", "маленькую", "большой", "маленький"} {
+		if strings.HasPrefix(value, prefix+" ") {
+			value = strings.TrimPrefix(value, prefix+" ")
+		}
+	}
+	if strings.Contains(value, "дилис") || strings.Contains(value, "дилиш") || strings.Contains(value, "дилижан") {
+		return "сыр дилижанский"
+	}
+	if strings.Contains(value, "рассыпч") && strings.Contains(value, "творог") {
+		return "рассыпчатого творога"
+	}
+	if strings.Contains(value, "творог") {
+		return "творог" + strings.TrimPrefix(value, "творог")
+	}
+	if strings.Contains(value, "ряжен") {
+		return "ряженка"
+	}
+	if strings.Contains(value, "йогурт") {
+		return "йогурт"
+	}
+	return strings.TrimSpace(value)
+}
+
+func isUnit(token string) bool {
+	switch strings.TrimSpace(token) {
+	case "кг", "кг.", "г", "гр", "грамм", "грамма", "граммов", "мл", "л", "шт", "шт.", "штуки":
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeUnit(unit string) string {
+	switch strings.TrimSpace(unit) {
+	case "кг", "кг.":
+		return "кг"
+	case "г", "гр", "грамм", "грамма", "граммов":
+		return "г"
+	case "мл", "л":
+		return unit
+	case "шт", "шт.", "штуки":
+		return "шт"
+	default:
+		return unit
+	}
+}
+
+func isFiller(token string) bool {
+	switch strings.TrimSpace(token) {
+	case "и", "с", "в", "на", "по", "для", "нам", "мне", "плиз", "пожалуйста", "можно", "как", "обычно", "тоже", "также":
+		return true
+	default:
+		return false
+	}
+}
+
+func cleanProductName(value string) string {
+	value = strings.TrimSpace(value)
+	value = strings.Trim(value, "- ")
+	for _, prefix := range []string{"нам ", "мне ", "по ", "пожалуйста ", "плиз ", "можно ", "как ", "обычно ", "большую ", "маленькую ", "большой ", "маленький "} {
+		value = strings.TrimPrefix(value, prefix)
+	}
+	return strings.TrimSpace(value)
 }
 
 // // Теперь обработчик хранит внутри себя зависимости
