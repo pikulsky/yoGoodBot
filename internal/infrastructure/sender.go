@@ -1,9 +1,8 @@
 package infrastructure
 
 import (
-	"fmt"
-
 	"02_yo_good/02_tgbot_interfaces/internal/app"
+	"fmt"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )
@@ -13,20 +12,16 @@ type Sender struct {
 	bot *tgbotapi.BotAPI
 }
 
-func NewSender(botToken string) (*Sender, error) {
-	bot, err := tgbotapi.NewBotAPI(botToken)
-	if err != nil {
-		return nil, fmt.Errorf("создание Telegram API клиента: %w", err)
-	}
-
-	return &Sender{bot: bot}, nil
+// NewSender создает новый экземпляр Sender.
+func NewSender(bot *tgbotapi.BotAPI) *Sender {
+	return &Sender{bot: bot}
 }
 
 func (s *Sender) SendMessage(msg app.Message) error {
 	message := tgbotapi.NewMessage(msg.ChatID, msg.Text)
 	_, err := s.bot.Send(message)
 	if err != nil {
-		return fmt.Errorf("ошибка отправки сообщения Telegram: %w", err)
+		return fmt.Errorf("ошибка отправки сообщения: %w", err)
 	}
 	return nil
 }

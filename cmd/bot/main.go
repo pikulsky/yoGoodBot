@@ -1,57 +1,61 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"os"
 
 	"02_yo_good/02_tgbot_interfaces/internal/app"
+	"02_yo_good/02_tgbot_interfaces/internal/config"
 	"02_yo_good/02_tgbot_interfaces/internal/handlers"
 	"02_yo_good/02_tgbot_interfaces/internal/infrastructure"
 	"02_yo_good/02_tgbot_interfaces/internal/repositories/client/order"
+	"02_yo_good/02_tgbot_interfaces/internal/repositories/client/product"
 
-	"github.com/joho/godotenv"
+	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
 )
 
 func main() {
-	err := godotenv.Load()
+	// 0. Инициализация логгера и конфигурации
+	logger := log.New(os.Stdout, "BOT : ", log.LstdFlags|log.Lshortfile)
+
+	cfg, err := config.New()
 	if err != nil {
-		log.Printf("warning: .env not loaded: %v", err)
+		logger.Fatalf("Ошибка загрузки конфигурации: %v", err)
 	}
 
-	token := os.Getenv("TELEGRAM_BOT_TOKEN")
-	if token == "" {
-		log.Fatal("TELEGRAM_BOT_TOKEN environment variable is required")
-	}
-
-	fmt.Println("Bot is running...")
-
-	// 1. Инициализация слоя инфраструктуры (Telegram API)
-	sender, err := infrastructure.NewSender(token)
+	// 1. Инициализация слоя инфраструктуры
+	// Telegram
+	botAPI, err := tgbotapi.NewBotAPI(cfg.TelegramBotToken)
 	if err != nil {
-		log.Fatalf("Ошибка инициализации Telegram sender: %v", err)
+		logger.Fatalf("Ошибка инициализации Telegram API: %v", err)
 	}
+	botAPI.Debug = false
+	logger.Printf("Авторизован как %s", botAPI.Self.UserName)
 
-	receiver, err := infrastructure.NewReceiver(token)
+	sender := infrastructure.NewSender(botAPI)
+	receiver := infrastructure.NewReceiver(botAPI)
+
+	// База данных
+	db, err := gorm.Open(postgres.Open(cfg.DatabaseDSN), &gorm.Config{})
 	if err != nil {
-		log.Fatalf("Ошибка инициализации Telegram receiver: %v", err)
+		logger.Fatalf("Ошибка подключения к БД: %v", err)
 	}
 
-	// 2. Инициализация слоя обработчиков (бизнес-логика)
-	// Инициализация БД
-	db, err := infrastructure.NewDatabase()
-	if err != nil {
-		log.Fatalf("Ошибка подключения к БД: %v", err)
-	}
-
+	// 2. Инициализация репозиториев
 	orderRepo := order.NewPostgresOrderRepository(db)
-	orderHandler := handlers.NewOrderHandler(orderRepo)
+	productRepo := product.NewPostgresProductRepository(db)
 
-	// 3. Сборка ядра приложения
-	botApp := app.NewApplication(orderHandler, sender, receiver)
+	// 3. Инициализация обработчиков (бизнес-логика)
+	orderHandler := handlers.NewOrderHandler(orderRepo, productRepo)
 
-	// 4. Запуск бота (бесконечный цикл / polling)
+	// 4. Сборка ядра приложения
+	botApp := app.NewApplication(orderHandler, sender, receiver, logger)
+
+	// 5. Запуск бота
+	logger.Println("Бот запущен...")
 	if err := botApp.Run(); err != nil {
-		log.Fatalf("Ошибка при работе бота: %v", err)
+		logger.Fatalf("Ошибка при работе бота: %v", err)
 	}
 }

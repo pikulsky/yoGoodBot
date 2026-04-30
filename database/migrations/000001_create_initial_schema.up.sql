@@ -9,6 +9,92 @@ CREATE TYPE yogood_tst."delivery_type" AS ENUM (
 	'pickup',
 	'pickup_point');
 
+-- Functions
+
+CREATE OR REPLACE FUNCTION yogood_tst.check_completed_requires_payment()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+    IF NEW.business_status_id = (
+        SELECT business_status_id
+        FROM yogood_tst.business_statuses
+        WHERE code = 'COMPLETED'
+    ) AND NEW.is_paid = FALSE THEN
+        RAISE EXCEPTION 'Order must be paid before COMPLETED status';
+    END IF;
+
+    RETURN NEW;
+END;
+$function$
+;
+
+-- Permissions
+
+ALTER FUNCTION yogood_tst.check_completed_requires_payment() OWNER TO postgres;
+GRANT ALL ON FUNCTION yogood_tst.check_completed_requires_payment() TO postgres;
+
+CREATE OR REPLACE FUNCTION yogood_tst.check_product_type_filler()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+    -- проверка product + type
+    IF NEW.product_type_id IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 
+            FROM yogood_tst.product_type_map ptm
+            WHERE ptm.product_id = NEW.product_id
+              AND ptm.type_id = NEW.product_type_id
+        ) THEN
+            RAISE EXCEPTION 'Тип продукта не разрешен для данного продукта';
+        END IF;
+    END IF;
+
+    -- проверка type + filler
+    IF NEW.filler_id IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 
+            FROM yogood_tst.type_filler_map tfm
+            WHERE tfm.type_id = NEW.product_type_id
+              AND tfm.filler_id = NEW.filler_id
+        ) THEN
+            RAISE EXCEPTION 'Наполнитель не разрешен для данного типа продукта';
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$function$
+;
+
+-- Permissions
+
+ALTER FUNCTION yogood_tst.check_product_type_filler() OWNER TO postgres;
+GRANT ALL ON FUNCTION yogood_tst.check_product_type_filler() TO postgres;
+
+CREATE OR REPLACE FUNCTION yogood_tst.update_business_status_timestamp()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+    IF NEW.business_status_id IS DISTINCT FROM OLD.business_status_id THEN
+        NEW.business_status_changed_at = NOW();
+    END IF;
+
+    RETURN NEW;
+END;
+$function$
+;
+
+-- Permissions
+
+ALTER FUNCTION yogood_tst.update_business_status_timestamp() OWNER TO postgres;
+GRANT ALL ON FUNCTION yogood_tst.update_business_status_timestamp() TO postgres;
+
+
+-- Sequences
+
 -- DROP SEQUENCE yogood_tst.business_statuses_business_status_id_seq;
 
 CREATE SEQUENCE yogood_tst.business_statuses_business_status_id_seq
@@ -643,95 +729,29 @@ CREATE TABLE yogood_tst.product_type_map ( product_id int4 NOT NULL, type_id int
 ALTER TABLE yogood_tst.product_type_map OWNER TO postgres;
 GRANT ALL ON TABLE yogood_tst.product_type_map TO postgres;
 
+-- Seeding
 
+INSERT INTO yogood_tst.business_statuses (code) VALUES
+('pending'),
+('confirmed'),
+('completed'),
+('canceled');
 
--- DROP FUNCTION yogood_tst.check_completed_requires_payment();
+INSERT INTO yogood_tst.units (name, short_name) VALUES
+('грамм', 'г'),
+('штука', 'шт'),
+('миллилитр', 'мл');
 
-CREATE OR REPLACE FUNCTION yogood_tst.check_completed_requires_payment()
- RETURNS trigger
- LANGUAGE plpgsql
-AS $function$
-BEGIN
-    IF NEW.business_status_id = (
-        SELECT business_status_id
-        FROM business_statuses
-        WHERE code = 'COMPLETED'
-    ) AND NEW.is_paid = FALSE THEN
-        RAISE EXCEPTION 'Order must be paid before COMPLETED status';
-    END IF;
+INSERT INTO yogood_tst.categories (name) VALUES
+('Молочные продукты'),
+('Сыры');
 
-    RETURN NEW;
-END;
-$function$
-;
-
--- Permissions
-
-ALTER FUNCTION yogood_tst.check_completed_requires_payment() OWNER TO postgres;
-GRANT ALL ON FUNCTION yogood_tst.check_completed_requires_payment() TO postgres;
-
--- DROP FUNCTION yogood_tst.check_product_type_filler();
-
-CREATE OR REPLACE FUNCTION yogood_tst.check_product_type_filler()
- RETURNS trigger
- LANGUAGE plpgsql
-AS $function$
-BEGIN
-    -- проверка product + type
-    IF NEW.product_type_id IS NOT NULL THEN
-        IF NOT EXISTS (
-            SELECT 1 
-            FROM yogood_tst.product_type_map ptm
-            WHERE ptm.product_id = NEW.product_id
-              AND ptm.type_id = NEW.product_type_id
-        ) THEN
-            RAISE EXCEPTION 'Тип продукта не разрешен для данного продукта';
-        END IF;
-    END IF;
-
-    -- проверка type + filler
-    IF NEW.filler_id IS NOT NULL THEN
-        IF NOT EXISTS (
-            SELECT 1 
-            FROM yogood_tst.type_filler_map tfm
-            WHERE tfm.type_id = NEW.product_type_id
-              AND tfm.filler_id = NEW.filler_id
-        ) THEN
-            RAISE EXCEPTION 'Наполнитель не разрешен для данного типа продукта';
-        END IF;
-    END IF;
-
-    RETURN NEW;
-END;
-$function$
-;
-
--- Permissions
-
-ALTER FUNCTION yogood_tst.check_product_type_filler() OWNER TO postgres;
-GRANT ALL ON FUNCTION yogood_tst.check_product_type_filler() TO postgres;
-
--- DROP FUNCTION yogood_tst.update_business_status_timestamp();
-
-CREATE OR REPLACE FUNCTION yogood_tst.update_business_status_timestamp()
- RETURNS trigger
- LANGUAGE plpgsql
-AS $function$
-BEGIN
-    IF NEW.business_status_id IS DISTINCT FROM OLD.business_status_id THEN
-        NEW.business_status_changed_at = NOW();
-    END IF;
-
-    RETURN NEW;
-END;
-$function$
-;
-
--- Permissions
-
-ALTER FUNCTION yogood_tst.update_business_status_timestamp() OWNER TO postgres;
-GRANT ALL ON FUNCTION yogood_tst.update_business_status_timestamp() TO postgres;
-
+INSERT INTO yogood_tst.products (name, category_id, unit_id) VALUES
+('рассыпчатого творога', (SELECT category_id FROM yogood_tst.categories WHERE name = 'Молочные продукты'), (SELECT unit_id FROM yogood_tst.units WHERE short_name = 'г')),
+('сыр дилижанский', (SELECT category_id FROM yogood_tst.categories WHERE name = 'Сыры'), (SELECT unit_id FROM yogood_tst.units WHERE short_name = 'г')),
+('творог', (SELECT category_id FROM yogood_tst.categories WHERE name = 'Молочные продукты'), (SELECT unit_id FROM yogood_tst.units WHERE short_name = 'г')),
+('ряженка', (SELECT category_id FROM yogood_tst.categories WHERE name = 'Молочные продукты'), (SELECT unit_id FROM yogood_tst.units WHERE short_name = 'мл')),
+('йогурт', (SELECT category_id FROM yogood_tst.categories WHERE name = 'Молочные продукты'), (SELECT unit_id FROM yogood_tst.units WHERE short_name = 'мл'));
 
 -- Permissions
 

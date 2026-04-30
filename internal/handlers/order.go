@@ -9,17 +9,26 @@ import (
 	"02_yo_good/02_tgbot_interfaces/internal/app"
 	"02_yo_good/02_tgbot_interfaces/internal/models"
 	"02_yo_good/02_tgbot_interfaces/internal/repositories/client/order"
+	"02_yo_good/02_tgbot_interfaces/internal/repositories/client/product"
 )
 
 var decimalComma = regexp.MustCompile(`(\d),(\d)`)
 
-// OrderHandler реализует интерфейс app.Handler для обработки заказов
-type OrderHandler struct {
-	orderRepo order.OrderRepository
+// ParsedItem представляет структурированную позицию заказа
+type ParsedItem struct {
+	Amount  float64
+	Unit    string
+	Product string
 }
 
-func NewOrderHandler(repo order.OrderRepository) *OrderHandler {
-	return &OrderHandler{orderRepo: repo}
+// OrderHandler реализует интерфейс app.Handler для обработки заказов
+type OrderHandler struct {
+	orderRepo   order.OrderRepository
+	productRepo product.ProductRepository
+}
+
+func NewOrderHandler(orderRepo order.OrderRepository, productRepo product.ProductRepository) *OrderHandler {
+	return &OrderHandler{orderRepo: orderRepo, productRepo: productRepo}
 }
 
 // HandleMessage парсит сообщение как заказ и сохраняет его в БД
@@ -35,9 +44,19 @@ func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
 
 	phone := strconv.FormatInt(msg.ChatID, 10)
 	parsedItems := parseOrderItems(orderText)
+
+	var parsedStrings []string
+	for _, item := range parsedItems {
+		if item.Amount == float64(int64(item.Amount)) {
+			parsedStrings = append(parsedStrings, fmt.Sprintf("%d %s %s", int(item.Amount), item.Unit, item.Product))
+		} else {
+			parsedStrings = append(parsedStrings, fmt.Sprintf("%.0f %s %s", item.Amount, item.Unit, item.Product))
+		}
+	}
+
 	parsedComment := orderText
-	if len(parsedItems) > 0 {
-		parsedComment = strings.Join(parsedItems, "; ")
+	if len(parsedStrings) > 0 {
+		parsedComment = strings.Join(parsedStrings, "; ")
 	}
 
 	// Telegram contact должен быть в формате @username
@@ -54,6 +73,25 @@ func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
 		Status:          "pending",
 	}
 
+	// Находим продукты в БД и добавляем их в заказ
+	for _, item := range parsedItems {
+		foundProduct, err := h.productRepo.FindByName(item.Product)
+		if err != nil {
+			// Продукт не найден, пропускаем его. В будущем здесь можно добавить логирование.
+			continue
+		}
+
+		// GORM автоматически сохранит связанные OrderItem при создании Order
+		if foundProduct != nil {
+			weight := int(item.Amount)
+			newOrder.Items = append(newOrder.Items, models.OrderItem{
+				ProductID: foundProduct.ProductID,
+				Quantity:  1, // По умолчанию 1, т.к. парсер агрегирует вес
+				WeightG:   &weight,
+			})
+		}
+	}
+
 	// Сохраняем в репозиторий
 	err := h.orderRepo.Create(newOrder)
 	if err != nil {
@@ -64,12 +102,26 @@ func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
 		return sender.SendMessage(response)
 	}
 
+	// --- Блок для верификации ---
+	// Получаем только что созданный заказ, чтобы убедиться, что позиции сохранились.
+	createdOrder, getErr := h.orderRepo.GetByID(newOrder.OrderID)
+	if getErr != nil {
+		createdOrder = nil // Сбрасываем, чтобы не было паники ниже
+	}
+
 	// Отправляем подтверждение
 	responseText := fmt.Sprintf("Заказ принят! ID: %d\nСтатус: %s", newOrder.OrderID, newOrder.Status)
-	if len(parsedItems) > 0 {
-		responseText += fmt.Sprintf("\nРаспарсовано: %s", strings.Join(parsedItems, "; "))
+	if createdOrder != nil && len(createdOrder.Items) > 0 {
+		var itemsText []string
+		// TODO: Когда появится ProductRepository, можно будет по ProductID получать названия товаров.
+		for _, item := range createdOrder.Items {
+			itemsText = append(itemsText, fmt.Sprintf("Продукт ID %d (вес: %dг)", item.ProductID, *item.WeightG))
+		}
+		responseText += "\n\nСостав заказа:\n- " + strings.Join(itemsText, "\n- ")
+	} else if len(parsedStrings) > 0 {
+		responseText += fmt.Sprintf("\n\nРаспарсовано (но не сохранено в позиции): %s", strings.Join(parsedStrings, "; "))
 	} else {
-		responseText += "\nНе удалось распарсить товары, сохранён оригинальный текст заказа."
+		responseText += "\n\nНе удалось распарсить товары, сохранён оригинальный текст заказа."
 	}
 
 	response := app.Message{
@@ -93,7 +145,7 @@ func formatTelegramContact(username string) *string {
 	return stringPtr("@" + username)
 }
 
-func parseOrderItems(text string) []string {
+func parseOrderItems(text string) []ParsedItem {
 	normalized := strings.ToLower(text)
 	normalized = decimalComma.ReplaceAllString(normalized, "$1.$2")
 	for _, r := range []string{"\r", "\n", ";", "?", "!", "—", "(", ")", "❤️", "😊", "👋🏼"} {
@@ -160,14 +212,14 @@ func parseOrderItems(text string) []string {
 		}
 	}
 
-	result := make([]string, 0, len(order))
+	result := make([]ParsedItem, 0, len(order))
 	for _, product := range order {
 		amount := total[product]
-		if amount == float64(int64(amount)) {
-			result = append(result, fmt.Sprintf("%d грамм %s", int(amount), product))
-		} else {
-			result = append(result, fmt.Sprintf("%.0f грамм %s", amount, product))
-		}
+		result = append(result, ParsedItem{
+			Amount:  amount,
+			Unit:    "грамм",
+			Product: product,
+		})
 	}
 	return result
 }

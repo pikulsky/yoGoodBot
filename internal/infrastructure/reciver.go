@@ -1,8 +1,6 @@
 package infrastructure
 
 import (
-	"fmt"
-
 	"02_yo_good/02_tgbot_interfaces/internal/app"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
@@ -13,13 +11,10 @@ type Receiver struct {
 	bot *tgbotapi.BotAPI
 }
 
-func NewReceiver(botToken string) (*Receiver, error) {
-	bot, err := tgbotapi.NewBotAPI(botToken)
-	if err != nil {
-		return nil, fmt.Errorf("создание Telegram API клиента: %w", err)
-	}
-
-	return &Receiver{bot: bot}, nil
+// NewReceiver создает новый экземпляр Receiver.
+// Он должен использовать тот же экземпляр *tgbotapi.BotAPI, что и Sender.
+func NewReceiver(bot *tgbotapi.BotAPI) *Receiver {
+	return &Receiver{bot: bot}
 }
 
 // Receive получает обновления из Telegram и передаёт их в канал app.Message.

@@ -1,5 +1,7 @@
 package app
 
+import "log"
+
 // Message представляет базовую структуру сообщения
 type Message struct {
 	ChatID   int64
@@ -28,10 +30,11 @@ type Application struct {
 	handler  Handler
 	sender   Sender
 	receiver Receiver
+	logger   *log.Logger
 }
 
-func NewApplication(h Handler, s Sender, r Receiver) *Application {
-	return &Application{handler: h, sender: s, receiver: r}
+func NewApplication(h Handler, s Sender, r Receiver, l *log.Logger) *Application {
+	return &Application{handler: h, sender: s, receiver: r, logger: l}
 }
 
 func (a *Application) ProcessUpdate(msg Message) error {
@@ -46,7 +49,9 @@ func (a *Application) Run() error {
 	}
 	// Цикл будет работать, пока канал updates не закроется
 	for msg := range updates {
-		_ = a.ProcessUpdate(msg)
+		if err := a.ProcessUpdate(msg); err != nil {
+			a.logger.Printf("Ошибка обработки сообщения: %v", err)
+		}
 	}
 	return nil
 }

@@ -2,7 +2,7 @@ APP_NAME = bot
 MAIN_GO = cmd/${APP_NAME}/main.go
 BINARY_NAME = build/binary/${APP_NAME}
 
-.PHONY:	run build lint format test cover db-up db-down db-logs
+.PHONY:	run build lint format test cover db-up db-down db-logs db-reset
 
 run: build
 	${GO} version
@@ -19,3 +19,8 @@ db-down:
 
 db-logs:
 	docker-compose logs -f postgres
+
+# Полностью удаляет базу данных (включая данные) и пересоздает ее с нуля
+db-reset:
+	docker-compose down --volumes
+	make db-up
