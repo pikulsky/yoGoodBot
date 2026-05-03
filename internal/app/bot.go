@@ -4,9 +4,12 @@ import "log"
 
 // Message представляет базовую структуру сообщения
 type Message struct {
-	ChatID   int64
-	Text     string
-	Username string
+	ChatID    int64
+	UserID    int64
+	Text      string
+	Username  string
+	FirstName string
+	LastName  string
 }
 
 // Sender — интерфейс для отправки сообщений.

@@ -33,10 +33,18 @@ func (r *Receiver) Receive() (<-chan app.Message, error) {
 				continue
 			}
 
+			user := update.Message.From
+			if update.Message.ForwardFrom != nil {
+				user = update.Message.ForwardFrom
+			}
+
 			updates <- app.Message{
-				ChatID:   update.Message.Chat.ID,
-				Text:     update.Message.Text,
-				Username: update.Message.From.UserName,
+				ChatID:    update.Message.Chat.ID,
+				UserID:    user.ID,
+				Text:      update.Message.Text,
+				Username:  user.UserName,
+				FirstName: user.FirstName,
+				LastName:  user.LastName,
 			}
 		}
 	}()

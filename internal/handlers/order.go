@@ -42,7 +42,7 @@ func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
 		return sender.SendMessage(response)
 	}
 
-	phone := strconv.FormatInt(msg.ChatID, 10)
+	phone := strconv.FormatInt(msg.UserID, 10)
 	parsedItems := parseOrderItems(orderText)
 
 	var parsedStrings []string
@@ -62,9 +62,19 @@ func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
 	// Telegram contact должен быть в формате @username
 	telegramContact := formatTelegramContact(msg.Username)
 
+	// Определяем имя клиента
+	customerName := strings.TrimSpace(fmt.Sprintf("%s %s", msg.FirstName, msg.LastName))
+	if customerName == "" {
+		if msg.Username != "" {
+			customerName = msg.Username
+		} else {
+			customerName = fmt.Sprintf("Telegram_%d", msg.UserID)
+		}
+	}
+
 	// Создаем заказ
 	newOrder := &models.Order{
-		CustomerName:    fmt.Sprintf("Telegram_%d", msg.ChatID),
+		CustomerName:    customerName,
 		TelegramContact: telegramContact,
 		Phone:           stringPtr(phone),
 		Comments:        stringPtr(parsedComment),
@@ -110,7 +120,7 @@ func (h *OrderHandler) HandleMessage(msg app.Message, sender app.Sender) error {
 	}
 
 	// Отправляем подтверждение
-	responseText := fmt.Sprintf("Заказ принят! ID: %d\nСтатус: %s", newOrder.OrderID, newOrder.Status)
+	responseText := fmt.Sprintf("Заказ принят!\nID заказа: %d\nID пользователя: %d\nСтатус: %s", newOrder.OrderID, msg.UserID, newOrder.Status)
 	if createdOrder != nil && len(createdOrder.Items) > 0 {
 		var itemsText []string
 		// TODO: Когда появится ProductRepository, можно будет по ProductID получать названия товаров.

@@ -12,7 +12,7 @@ import (
 type OrderRepository interface {
 	Create(order *models.Order) error
 	GetByID(id uint) (*models.Order, error)
-	GetByChatID(chatID int64) ([]*models.Order, error)
+	GetByUserID(userID int64) ([]*models.Order, error)
 	UpdateStatus(id uint, status string) error
 }
 
@@ -61,8 +61,8 @@ func (r *PostgresOrderRepository) GetByID(id uint) (*models.Order, error) {
 	return &order, nil
 }
 
-func (r *PostgresOrderRepository) GetByChatID(chatID int64) ([]*models.Order, error) {
-	phone := strconv.FormatInt(chatID, 10)
+func (r *PostgresOrderRepository) GetByUserID(userID int64) ([]*models.Order, error) {
+	phone := strconv.FormatInt(userID, 10)
 	var orders []*models.Order
 	err := r.db.Preload("Items").Where("phone = ?", phone).Order("created_at DESC").Find(&orders).Error
 	return orders, err
