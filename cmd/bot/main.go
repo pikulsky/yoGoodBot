@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 
+	"02_yo_good/02_tgbot_interfaces/database/migrations"
 	"02_yo_good/02_tgbot_interfaces/internal/app"
 	"02_yo_good/02_tgbot_interfaces/internal/config"
 	"02_yo_good/02_tgbot_interfaces/internal/database"
@@ -27,7 +28,7 @@ func main() {
 	}
 
 	// 1. Миграции БД
-	if err := database.RunMigrations(cfg.DatabaseDSN, "database/migrations"); err != nil {
+	if err := database.RunMigrations(cfg.DatabaseDSN, migrations.FS); err != nil {
 		logger.Fatalf("Ошибка применения миграций: %v", err)
 	}
 	logger.Println("Миграции применены")
