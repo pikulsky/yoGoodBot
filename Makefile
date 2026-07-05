@@ -12,10 +12,6 @@ ifneq (,$(wildcard .env))
   export
 endif
 
-# DATABASE_DSN — libpq-формат, используется GORM (берётся из .env)
-# DATABASE_URL — URL-формат, используется golang-migrate (берётся из .env, ниже — дефолт если .env нет)
-DATABASE_URL ?= postgres://postgres:your_password@localhost:5432/yogood_tst?sslmode=disable
-
 .PHONY: run build lint format test cover db-up db-down db-logs db-reset dev db-psql db-query db-report migrate-up migrate-down migrate-create migrate-force migrate-version
 
 run: build
