@@ -4,22 +4,86 @@ Telegram бот для заказа еды.
 
 ## Запуск
 
-1. Установите переменные окружения в `.env` файле (TELEGRAM_BOT_TOKEN, DB_*).
+1. Создайте `.env` из шаблона `.env.example` и заполните своими значениями:
+   ```bash
+   cp .env.example .env
+   ```
 
-2. Запустите базу данных:
+2. Запустите базу данных PostgreSQL:
    ```bash
    make db-up
    ```
 
-3. Запустите бота:
+3. Запустите бота — миграции применятся автоматически при старте:
    ```bash
-   go run cmd/bot/main.go
+   make dev   # с hot-reload
+   # или
+   make run   # build + run
    ```
+
+## Миграции
+
+Миграции управляются через [golang-migrate](https://github.com/golang-migrate/migrate). Файлы лежат в `database/migrations/` в формате `000001_name.up.sql` / `000001_name.down.sql`.
+
+При каждом старте бота все pending-миграции применяются автоматически. Текущая версия хранится в таблице `public.schema_migrations`.
+
+### Команды
+
+| Команда | Что делает |
+|---|---|
+| `make migrate-up` | Применить все pending-миграции |
+| `make migrate-down` | Откатить последнюю миграцию |
+| `make migrate-version` | Показать текущую версию |
+| `make migrate-create name=foo` | Создать новую пару `.up.sql` / `.down.sql` |
+| `make migrate-force v=1` | Принудительно выставить версию (без выполнения SQL) |
+
+### Создать новую миграцию
+
+```bash
+make migrate-create name=add_delivery_address
+# создаст:
+#   database/migrations/000002_add_delivery_address.up.sql
+#   database/migrations/000002_add_delivery_address.down.sql
+```
+
+Заполните оба файла и запустите `make migrate-up` — или просто перезапустите бота.
+
+### Если БД уже существует (данные есть, migrate ещё не использовался)
+
+Прежний запуск через `docker-entrypoint-initdb.d` не оставлял записей о версии, поэтому golang-migrate не знает, что миграция 001 уже применена, и при старте упадёт с ошибкой.
+
+Решение — принудительно выставить текущую версию без повторного выполнения SQL:
+
+```bash
+make migrate-force v=1
+```
+
+После этого бот запустится штатно, а следующие миграции будут применяться нормально.
+
+Если данных не жалко — проще пересоздать БД с нуля:
+
+```bash
+make db-reset   # docker compose down --volumes + up
+```
 
 ## Команды Makefile
 
-- `make db-up` - запустить PostgreSQL в Docker
-- `make db-down` - остановить базу данных
-- `make db-logs` - посмотреть логи базы данных
-- `make build` - собрать бинарный файл
-- `make run` - собрать и запустить бинарный файл
+### База данных
+
+| Команда | Что делает |
+|---|---|
+| `make db-up` | Запустить PostgreSQL в Docker |
+| `make db-down` | Остановить контейнер |
+| `make db-reset` | Пересоздать БД с нуля (удаляет все данные) |
+| `make db-logs` | Логи PostgreSQL |
+| `make db-psql` | Подключиться к psql в контейнере |
+| `make db-query q="SELECT ..."` | Выполнить произвольный SQL |
+| `make db-report` | Сводка: кто и что заказал |
+
+### Сборка и запуск
+
+| Команда | Что делает |
+|---|---|
+| `make build` | Собрать бинарный файл |
+| `make run` | Собрать и запустить |
+| `make dev` | Запустить с hot-reload (air) |

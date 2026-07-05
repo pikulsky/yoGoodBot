@@ -6,6 +6,7 @@ import (
 
 	"02_yo_good/02_tgbot_interfaces/internal/app"
 	"02_yo_good/02_tgbot_interfaces/internal/config"
+	"02_yo_good/02_tgbot_interfaces/internal/database"
 	"02_yo_good/02_tgbot_interfaces/internal/handlers"
 	"02_yo_good/02_tgbot_interfaces/internal/infrastructure"
 	"02_yo_good/02_tgbot_interfaces/internal/repositories/client/order"
@@ -25,7 +26,13 @@ func main() {
 		logger.Fatalf("Ошибка загрузки конфигурации: %v", err)
 	}
 
-	// 1. Инициализация слоя инфраструктуры
+	// 1. Миграции БД
+	if err := database.RunMigrations(cfg.DatabaseDSN, "database/migrations"); err != nil {
+		logger.Fatalf("Ошибка применения миграций: %v", err)
+	}
+	logger.Println("Миграции применены")
+
+	// 2. Инициализация слоя инфраструктуры
 	// Telegram
 	botAPI, err := tgbotapi.NewBotAPI(cfg.TelegramBotToken)
 	if err != nil {
@@ -43,17 +50,17 @@ func main() {
 		logger.Fatalf("Ошибка подключения к БД: %v", err)
 	}
 
-	// 2. Инициализация репозиториев
+	// 3. Инициализация репозиториев
 	orderRepo := order.NewPostgresOrderRepository(db)
 	productRepo := product.NewPostgresProductRepository(db)
 
-	// 3. Инициализация обработчиков (бизнес-логика)
+	// 4. Инициализация обработчиков (бизнес-логика)
 	orderHandler := handlers.NewOrderHandler(orderRepo, productRepo)
 
-	// 4. Сборка ядра приложения
+	// 5. Сборка ядра приложения
 	botApp := app.NewApplication(orderHandler, sender, receiver, logger)
 
-	// 5. Запуск бота
+	// 6. Запуск бота
 	logger.Println("Бот запущен...")
 	if err := botApp.Run(); err != nil {
 		logger.Fatalf("Ошибка при работе бота: %v", err)

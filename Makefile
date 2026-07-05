@@ -1,8 +1,22 @@
+GO = go
 APP_NAME = bot
 MAIN_GO = cmd/${APP_NAME}/main.go
 BINARY_NAME = build/binary/${APP_NAME}
+MIGRATIONS_DIR = database/migrations
 
-.PHONY:	run build lint format test cover db-up db-down db-logs db-reset dev db-psql db-query db-report
+# Если есть .env — читаем его и пробрасываем переменные в дочерние процессы.
+# Нужно для команд миграций: make migrate-up читает DATABASE_URL из .env
+# без необходимости делать source .env вручную перед каждым вызовом.
+ifneq (,$(wildcard .env))
+  include .env
+  export
+endif
+
+# DATABASE_DSN — libpq-формат, используется GORM (берётся из .env)
+# DATABASE_URL — URL-формат, используется golang-migrate (берётся из .env, ниже — дефолт если .env нет)
+DATABASE_URL ?= postgres://postgres:your_password@localhost:5432/yogood_tst?sslmode=disable
+
+.PHONY: run build lint format test cover db-up db-down db-logs db-reset dev db-psql db-query db-report migrate-up migrate-down migrate-create migrate-force migrate-version
 
 run: build
 	${GO} version
@@ -42,11 +56,42 @@ db-query:
 	fi
 	@docker exec yogood_postgres psql -U postgres -d yogood_tst -c "$(q)"
 
+# --- Миграции ---
+
+MIGRATE_BIN = $(shell go env GOPATH)/bin/migrate
+
+$(MIGRATE_BIN):
+	go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+
+# Применить все pending-миграции
+migrate-up: $(MIGRATE_BIN)
+	$(MIGRATE_BIN) -path $(MIGRATIONS_DIR) -database "$(DATABASE_URL)" up
+
+# Откатить последнюю миграцию
+migrate-down: $(MIGRATE_BIN)
+	$(MIGRATE_BIN) -path $(MIGRATIONS_DIR) -database "$(DATABASE_URL)" down 1
+
+# Создать новую пару миграций. Пример: make migrate-create name=add_users_table
+migrate-create: $(MIGRATE_BIN)
+	@test -n "$(name)" || (echo "Usage: make migrate-create name=<migration_name>" && exit 1)
+	$(MIGRATE_BIN) create -ext sql -dir $(MIGRATIONS_DIR) -seq $(name)
+
+# Показать текущую версию миграций
+migrate-version: $(MIGRATE_BIN)
+	$(MIGRATE_BIN) -path $(MIGRATIONS_DIR) -database "$(DATABASE_URL)" version
+
+# Принудительно выставить версию (для существующих БД). Пример: make migrate-force v=1
+migrate-force: $(MIGRATE_BIN)
+	@test -n "$(v)" || (echo "Usage: make migrate-force v=<version>" && exit 1)
+	$(MIGRATE_BIN) -path $(MIGRATIONS_DIR) -database "$(DATABASE_URL)" force $(v)
+
+# --- Отчёты ---
+
 # Показать сводный отчет по заказам: кто и что заказал
 db-report:
 	@echo "Выполняется запрос для отчета по заказам..."
 	@docker exec yogood_postgres psql -U postgres -d yogood_tst -c "\
-	SELECT o.order_id, o.customer_name, p.name as product, oi.weight_g, oi.quantity, o.created_at \
+	SELECT o.order_id, o.business_status_id, o.customer_name, p.name as product, oi.weight_g, oi.quantity, o.created_at \
 	FROM yogood_tst.orders o \
 	JOIN yogood_tst.order_items oi ON o.order_id = oi.order_id \
 	JOIN yogood_tst.products p ON oi.product_id = p.product_id \
