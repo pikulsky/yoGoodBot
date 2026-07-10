@@ -310,22 +310,19 @@ func normalizeProductName(value string) string {
 		}
 	}
 	if strings.Contains(value, "дилис") || strings.Contains(value, "дилиш") || strings.Contains(value, "дилижан") {
-		return "сыр дилижанский"
-	}
-	if strings.Contains(value, "рассыпч") && strings.Contains(value, "творог") {
-		return "рассыпчатого творога"
+		return "Дилижанский сыр"
 	}
 	if strings.Contains(value, "творог") {
-		return "творог"
+		return "Творог"
 	}
 	if strings.Contains(value, "сыр") && !strings.Contains(value, "сырник") {
-		return "сыр дилижанский"
+		return "Дилижанский сыр"
 	}
 	if strings.Contains(value, "ряжен") {
-		return "ряженка"
+		return "Ряженка"
 	}
 	if strings.Contains(value, "йогурт") {
-		return "йогурт"
+		return "Йогурт"
 	}
 	return strings.TrimSpace(value)
 }
