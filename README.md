@@ -23,7 +23,7 @@ Telegram бот для заказа еды.
 
 ## Миграции
 
-Миграции управляются через [golang-migrate](https://github.com/golang-migrate/migrate). Файлы лежат в `database/migrations/` в формате `000001_name.up.sql` / `000001_name.down.sql`.
+Миграции управляются через [golang-migrate](https://github.com/golang-migrate/migrate). Файлы лежат в `database/migrations/` в формате `<timestamp>_name.up.sql` / `<timestamp>_name.down.sql`, где `<timestamp>` — время создания миграции (`YYYYMMDDHHMMSS`). Временная метка вместо порядкового номера исключает конфликт версий, когда две миграции создаются в параллельных ветках.
 
 При каждом старте бота все pending-миграции применяются автоматически. Текущая версия хранится в таблице `public.schema_migrations`.
 
@@ -35,15 +35,15 @@ Telegram бот для заказа еды.
 | `make migrate-down` | Откатить последнюю миграцию |
 | `make migrate-version` | Показать текущую версию |
 | `make migrate-create name=foo` | Создать новую пару `.up.sql` / `.down.sql` |
-| `make migrate-force v=1` | Принудительно выставить версию (без выполнения SQL) |
+| `make migrate-force v=20260425114449` | Принудительно выставить версию (без выполнения SQL) |
 
 ### Создать новую миграцию
 
 ```bash
 make migrate-create name=add_delivery_address
-# создаст:
-#   database/migrations/000002_add_delivery_address.up.sql
-#   database/migrations/000002_add_delivery_address.down.sql
+# создаст (timestamp — текущее время):
+#   database/migrations/20260710150405_add_delivery_address.up.sql
+#   database/migrations/20260710150405_add_delivery_address.down.sql
 ```
 
 Заполните оба файла и запустите `make migrate-up` — или просто перезапустите бота.
@@ -52,12 +52,12 @@ make migrate-create name=add_delivery_address
 
 ### Если БД уже существует (данные есть, migrate ещё не использовался)
 
-Прежний запуск через `docker-entrypoint-initdb.d` не оставлял записей о версии, поэтому golang-migrate не знает, что миграция 001 уже применена, и при старте упадёт с ошибкой.
+Прежний запуск через `docker-entrypoint-initdb.d` не оставлял записей о версии, поэтому golang-migrate не знает, что начальная миграция уже применена, и при старте упадёт с ошибкой.
 
-Решение — принудительно выставить текущую версию без повторного выполнения SQL:
+Решение — принудительно выставить текущую версию (timestamp начальной миграции) без повторного выполнения SQL:
 
 ```bash
-make migrate-force v=1
+make migrate-force v=20260425114449
 ```
 
 После этого бот запустится штатно, а следующие миграции будут применяться нормально.

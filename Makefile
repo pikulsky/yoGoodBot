@@ -70,13 +70,13 @@ migrate-down: $(MIGRATE_BIN)
 # Создать новую пару миграций. Пример: make migrate-create name=add_users_table
 migrate-create: $(MIGRATE_BIN)
 	@test -n "$(name)" || (echo "Usage: make migrate-create name=<migration_name>" && exit 1)
-	$(MIGRATE_BIN) create -ext sql -dir $(MIGRATIONS_DIR) -seq $(name)
+	$(MIGRATE_BIN) create -ext sql -dir $(MIGRATIONS_DIR) $(name)
 
 # Показать текущую версию миграций
 migrate-version: $(MIGRATE_BIN)
 	$(MIGRATE_BIN) -path $(MIGRATIONS_DIR) -database "$(DATABASE_URL)" version
 
-# Принудительно выставить версию (для существующих БД). Пример: make migrate-force v=1
+# Принудительно выставить версию (для существующих БД). Пример: make migrate-force v=20260425114449
 migrate-force: $(MIGRATE_BIN)
 	@test -n "$(v)" || (echo "Usage: make migrate-force v=<version>" && exit 1)
 	$(MIGRATE_BIN) -path $(MIGRATIONS_DIR) -database "$(DATABASE_URL)" force $(v)
