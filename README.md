@@ -68,6 +68,19 @@ make migrate-force v=20260425114449
 make db-reset   # docker compose down --volumes + up
 ```
 
+## Тесты
+
+   ```bash
+   go test ./internal/handlers/ -v
+   ```
+
+имя теста содержит 1287:
+
+   ```bash
+  go test ./internal/handlers/ -run 1287 -v
+   ```
+
+
 ## Команды Makefile
 
 ### База данных
