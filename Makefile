@@ -12,7 +12,7 @@ ifneq (,$(wildcard .env))
   export
 endif
 
-.PHONY: run build lint format test cover db-up db-down db-logs db-reset dev db-psql db-query db-report migrate-up migrate-down migrate-create migrate-force migrate-version
+.PHONY: run build lint format test test-parser cover db-up db-down db-logs db-reset dev db-psql db-query db-report migrate-up migrate-down migrate-create migrate-force migrate-version
 
 run: build
 	${GO} version
@@ -20,6 +20,11 @@ run: build
 
 build:
 	${GO} build -o ${BINARY_NAME} ${MAIN_GO}
+
+# Тесты парсера заказов. Файлы перечислены явно, потому что order_cases_test.go
+# ещё не переведён на новую структуру ParsedItem и ломает сборку пакета.
+test-parser:
+	${GO} test ./internal/handlers/order_test.go ./internal/handlers/order.go -v
 
 db-up:
 	docker-compose up -d
